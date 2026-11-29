@@ -4,28 +4,29 @@ Based on AST analysis, here are the concrete next steps.
 
 ## Summary
 
-- **Files Present:** 24/24 (100.0%)
-- **Function parity:** 33/58 matched (target 37) — 56.9%
-- **Class/type parity:** 2/8 matched (target 28) — 25.0%
-- **Combined symbol parity:** 35/66 matched (target 65) — 53.0%
-- **Average inline-code cosine:** 0.06 (function body across 24 matched files)
-- **Average documentation cosine:** 0.42 (doc text across 24 matched files)
+- **Files Present:** 23/24 (95.8%)
+- **Function parity:** 55/56 matched (target 101) — 98.2%
+- **Class/type parity:** 8/8 matched (target 32) — 100.0%
+- **Combined symbol parity:** 63/64 matched (target 133) — 98.4%
+- **Average inline-code cosine:** 0.07 (function body across 23 matched files)
+- **Average documentation cosine:** 0.42 (doc text across 23 matched files)
 - **Cheat-zeroed Files:** 0
-- **Critical Issues:** 24 files with <0.60 function similarity
+- **Critical Issues:** 23 files with <0.60 function similarity
 - **Needs Review:** 0 files with 0.60-0.84 function similarity
 - **Excellent:** 0 files with >=0.85 function similarity
 
 ## Priority 1: Fix Incomplete High-Dependency Files
 
 ### 1. error
-- **Similarity:** 0.08 (needs 77% improvement)
+- **Similarity:** 0.17 (needs 68% improvement)
 - **Dependencies:** 11
-- **Priority Score:** 11050909.0
-- **Functions:** 4/8 matched (target 5)
-- **Missing functions:** `raw_os_error`, `code`, `fmt`, `fmt`
-- **Types:** 0/1 matched (target 2)
-- **Missing types:** `Error`
-- **Symbol Deficit:** 5 (functions: 4, types: 1)
+- **Priority Score:** 11010908.0
+- **Functions:** 7/8 matched (target 19)
+- **Missing functions:** `test_size`
+- **Types:** 1/1 matched (target 2)
+- **Missing types:** _none_
+- **Symbol Deficit:** 1 (functions: 1, types: 0)
+- **Missing Tests:** 1 of 1 `#[test]` functions have no Kotlin counterpart
 - **Action:** Deep review - likely missing major functionality
 
 ## Priority 2: Port Missing High-Value Files
@@ -40,184 +41,195 @@ Every matched file is listed below with function and type symbol parity.
 
 ### 1. error
 
-- **Target:** `getrandom.Error`
-- **Similarity:** 0.08
+- **Target:** `Error`
+- **Similarity:** 0.17
 - **Dependents:** 11
-- **Priority Score:** 11050909.0
-- **Functions:** 4/8 matched (target 5)
-- **Missing functions:** `raw_os_error`, `code`, `fmt`, `fmt`
-- **Types:** 0/1 matched (target 2)
-- **Missing types:** `Error`
-- **Tests:** 1/1 matched
+- **Priority Score:** 11010908.0
+- **Functions:** 7/8 matched (target 19)
+- **Missing functions:** `test_size`
+- **Types:** 1/1 matched (target 2)
+- **Missing types:** _none_
+- **Tests:** 0/1 matched
 
 ### 2. use_file
 
-- **Target:** `getrandom.UseFile`
-- **Similarity:** 0.01
+- **Target:** `UseFile`
+- **Similarity:** 0.06
 - **Dependents:** 0
-- **Priority Score:** 91009.9
-- **Functions:** 1/8 matched (target 1)
-- **Missing functions:** `get_rng_fd`, `get_fd`, `wait_until_rng_ready`, `new`, `lock`, `unlock`, `drop`
-- **Types:** 0/2 matched (target 1)
-- **Missing types:** `Mutex`, `DropGuard`
+- **Priority Score:** 1009.4
+- **Functions:** 8/8 matched (target 9)
+- **Missing functions:** _none_
+- **Types:** 2/2 matched (target 3)
+- **Missing types:** _none_
 
 ### 3. util_libc
 
-- **Target:** `getrandom.UtilLibc`
-- **Similarity:** 0.01
+- **Target:** `UtilLibc`
+- **Similarity:** 0.15
 - **Dependents:** 0
-- **Priority Score:** 50709.9
-- **Functions:** 2/6 matched (target 2)
-- **Missing functions:** `new`, `ptr`, `open_readonly`, `getrandom_syscall`
-- **Types:** 0/1 matched
-- **Missing types:** `Weak`
-
-### 4. rdrand
-
-- **Target:** `getrandom.Rdrand`
-- **Similarity:** 0.01
-- **Dependents:** 0
-- **Priority Score:** 40509.9
-- **Functions:** 1/5 matched (target 1)
-- **Missing functions:** `rdrand`, `self_test`, `is_rdrand_good`, `rdrand_exact`
-- **Types:** 0/0 matched (target 1)
+- **Priority Score:** 708.5
+- **Functions:** 6/6 matched (target 8)
+- **Missing functions:** _none_
+- **Types:** 1/1 matched (target 2)
 - **Missing types:** _none_
 
-### 5. js
+### 4. lazy
 
-- **Target:** `getrandom.Js`
-- **Similarity:** 0.01
+- **Target:** `Lazy`
+- **Similarity:** 0.20
 - **Dependents:** 0
-- **Priority Score:** 30409.9
-- **Functions:** 1/3 matched (target 1)
-- **Missing functions:** `getrandom_init`, `is_node`
-- **Types:** 0/1 matched
-- **Missing types:** `RngSource`
-
-### 6. lazy
-
-- **Target:** `getrandom.Lazy`
-- **Similarity:** 0.04
-- **Dependents:** 0
-- **Priority Score:** 20609.6
-- **Functions:** 2/4 matched (target 2)
-- **Missing functions:** `new`, `new`
+- **Priority Score:** 608.0
+- **Functions:** 4/4 matched
+- **Missing functions:** _none_
 - **Types:** 2/2 matched
 - **Missing types:** _none_
 
-### 7. netbsd
+### 5. rdrand
 
-- **Target:** `getrandom.Netbsd`
-- **Similarity:** 0.02
+- **Target:** `Rdrand`
+- **Similarity:** 0.09
 - **Dependents:** 0
-- **Priority Score:** 20309.8
-- **Functions:** 1/2 matched (target 1)
-- **Missing functions:** `kern_arnd`
-- **Types:** 0/1 matched
-- **Missing types:** `GetRandomFn`
-
-### 8. error_impls
-
-- **Target:** `getrandom.ErrorImpls`
-- **Similarity:** 0.00
-- **Dependents:** 0
-- **Priority Score:** 10110.0
-- **Functions:** 0/1 matched (target 2)
-- **Missing functions:** `from`
+- **Priority Score:** 509.1
+- **Functions:** 5/5 matched (target 7)
+- **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 9. util
+### 6. util
 
-- **Target:** `getrandom.Util`
+- **Target:** `Util`
 - **Similarity:** 0.02
 - **Dependents:** 0
 - **Priority Score:** 409.8
-- **Functions:** 4/4 matched
+- **Functions:** 4/4 matched (target 9)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 10. linux_android_with_fallback
+### 7. js
 
-- **Target:** `getrandom.LinuxAndroidWithFallback`
-- **Similarity:** 0.13
+- **Target:** `Js`
+- **Similarity:** 0.03
 - **Dependents:** 0
-- **Priority Score:** 208.7
-- **Functions:** 2/2 matched
+- **Priority Score:** 409.7
+- **Functions:** 3/3 matched (target 6)
+- **Missing functions:** _none_
+- **Types:** 1/1 matched (target 4)
+- **Missing types:** _none_
+
+### 8. netbsd
+
+- **Target:** `Netbsd`
+- **Similarity:** 0.04
+- **Dependents:** 0
+- **Priority Score:** 309.6
+- **Functions:** 2/2 matched (target 3)
+- **Missing functions:** _none_
+- **Types:** 1/1 matched (target 2)
+- **Missing types:** _none_
+
+### 9. linux_android_with_fallback
+
+- **Target:** `LinuxAndroidWithFallback`
+- **Similarity:** 0.04
+- **Dependents:** 0
+- **Priority Score:** 209.6
+- **Functions:** 2/2 matched (target 5)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 11. lib
+### 10. linux_android
 
-- **Target:** `getrandom.Lib`
-- **Similarity:** 0.21
-- **Dependents:** 0
-- **Priority Score:** 207.9
-- **Functions:** 2/2 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched (target 3)
-- **Missing types:** _none_
-
-### 12. windows
-
-- **Target:** `getrandom.Windows`
-- **Similarity:** 0.02
-- **Dependents:** 0
-- **Priority Score:** 109.8
-- **Functions:** 1/1 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched (target 1)
-- **Missing types:** _none_
-
-### 13. vxworks
-
-- **Target:** `getrandom.Vxworks`
+- **Target:** `LinuxAndroid`
 - **Similarity:** 0.03
 - **Dependents:** 0
 - **Priority Score:** 109.7
-- **Functions:** 1/1 matched
+- **Functions:** 1/1 matched (target 2)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 14. wasi
+### 11. windows
 
-- **Target:** `getrandom.Wasi`
+- **Target:** `Windows`
 - **Similarity:** 0.04
 - **Dependents:** 0
 - **Priority Score:** 109.6
-- **Functions:** 1/1 matched
+- **Functions:** 1/1 matched (target 2)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 15. solaris
+### 12. vxworks
 
-- **Target:** `getrandom.Solaris`
+- **Target:** `Vxworks`
+- **Similarity:** 0.04
+- **Dependents:** 0
+- **Priority Score:** 109.6
+- **Functions:** 1/1 matched (target 2)
+- **Missing functions:** _none_
+- **Types:** 0/0 matched (target 1)
+- **Missing types:** _none_
+
+### 13. solid
+
+- **Target:** `Solid`
 - **Similarity:** 0.05
 - **Dependents:** 0
 - **Priority Score:** 109.5
-- **Functions:** 1/1 matched
+- **Functions:** 1/1 matched (target 2)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 16. hermit
+### 14. solaris
 
-- **Target:** `getrandom.Hermit`
-- **Similarity:** 0.06
+- **Target:** `Solaris`
+- **Similarity:** 0.05
 - **Dependents:** 0
-- **Priority Score:** 109.4
-- **Functions:** 1/1 matched
+- **Priority Score:** 109.5
+- **Functions:** 1/1 matched (target 2)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 17. custom
+### 15. wasi
 
-- **Target:** `getrandom.Custom`
+- **Target:** `Wasi`
+- **Similarity:** 0.05
+- **Dependents:** 0
+- **Priority Score:** 109.5
+- **Functions:** 1/1 matched (target 2)
+- **Missing functions:** _none_
+- **Types:** 0/0 matched (target 1)
+- **Missing types:** _none_
+
+### 16. getentropy
+
+- **Target:** `Getentropy`
+- **Similarity:** 0.05
+- **Dependents:** 0
+- **Priority Score:** 109.5
+- **Functions:** 1/1 matched (target 2)
+- **Missing functions:** _none_
+- **Types:** 0/0 matched (target 1)
+- **Missing types:** _none_
+
+### 17. getrandom
+
+- **Target:** `GetrandomMod`
+- **Similarity:** 0.05
+- **Dependents:** 0
+- **Priority Score:** 109.5
+- **Functions:** 1/1 matched (target 2)
+- **Missing functions:** _none_
+- **Types:** 0/0 matched (target 1)
+- **Missing types:** _none_
+
+### 18. apple-other
+
+- **Target:** `AppleOther`
 - **Similarity:** 0.07
 - **Dependents:** 0
 - **Priority Score:** 109.3
@@ -226,79 +238,57 @@ Every matched file is listed below with function and type symbol parity.
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 18. getrandom
+### 19. hermit
 
-- **Target:** `getrandom.GetrandomMod`
-- **Similarity:** 0.07
-- **Dependents:** 0
-- **Priority Score:** 109.3
-- **Functions:** 1/1 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched (target 1)
-- **Missing types:** _none_
-
-### 19. solid
-
-- **Target:** `getrandom.Solid`
-- **Similarity:** 0.07
-- **Dependents:** 0
-- **Priority Score:** 109.3
-- **Functions:** 1/1 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched (target 1)
-- **Missing types:** _none_
-
-### 20. linux_android
-
-- **Target:** `getrandom.LinuxAndroid`
-- **Similarity:** 0.07
-- **Dependents:** 0
-- **Priority Score:** 109.3
-- **Functions:** 1/1 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched (target 1)
-- **Missing types:** _none_
-
-### 21. getentropy
-
-- **Target:** `getrandom.Getentropy`
-- **Similarity:** 0.07
-- **Dependents:** 0
-- **Priority Score:** 109.3
-- **Functions:** 1/1 matched
-- **Missing functions:** _none_
-- **Types:** 0/0 matched (target 1)
-- **Missing types:** _none_
-
-### 22. apple-other
-
-- **Target:** `getrandom.AppleOther`
+- **Target:** `Hermit`
 - **Similarity:** 0.08
 - **Dependents:** 0
 - **Priority Score:** 109.2
-- **Functions:** 1/1 matched
+- **Functions:** 1/1 matched (target 2)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 23. espidf
+### 20. custom
 
-- **Target:** `getrandom.Espidf`
-- **Similarity:** 0.15
+- **Target:** `Custom`
+- **Similarity:** 0.08
 - **Dependents:** 0
-- **Priority Score:** 108.5
-- **Functions:** 1/1 matched
+- **Priority Score:** 109.2
+- **Functions:** 1/1 matched (target 4)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
 
-### 24. fuchsia
+### 21. espidf
 
-- **Target:** `getrandom.Fuchsia`
-- **Similarity:** 0.15
+- **Target:** `Espidf`
+- **Similarity:** 0.09
 - **Dependents:** 0
-- **Priority Score:** 108.5
-- **Functions:** 1/1 matched
+- **Priority Score:** 109.1
+- **Functions:** 1/1 matched (target 2)
+- **Missing functions:** _none_
+- **Types:** 0/0 matched (target 1)
+- **Missing types:** _none_
+
+### 22. fuchsia
+
+- **Target:** `Fuchsia`
+- **Similarity:** 0.09
+- **Dependents:** 0
+- **Priority Score:** 109.1
+- **Functions:** 1/1 matched (target 2)
+- **Missing functions:** _none_
+- **Types:** 0/0 matched (target 1)
+- **Missing types:** _none_
+
+### 23. error_impls
+
+- **Target:** `ErrorImpls`
+- **Similarity:** 0.14
+- **Dependents:** 0
+- **Priority Score:** 108.6
+- **Functions:** 1/1 matched (target 3)
 - **Missing functions:** _none_
 - **Types:** 0/0 matched (target 1)
 - **Missing types:** _none_
@@ -311,4 +301,17 @@ For each file to be considered "complete":
 - All tests ported
 - Documentation ported
 - port-lint header present
+
+## Reexport / Wiring Modules
+
+These files match `reexport_modules` patterns in `.ast_distance_config.json`. They are filtered out of
+normal priority and missing-file ladders because they are wiring
+modules, not direct logic ports. Consult them for call-site routing;
+do not treat them as the next implementation target by default.
+
+### Missing
+
+| Source | Expected target | Deps | Source path | Expected path |
+|--------|-----------------|------|-------------|---------------|
+| `lib` | `Lib` | 0 | `lib.rs` | `Lib.kt` |
 

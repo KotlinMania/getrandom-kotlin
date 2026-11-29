@@ -1,19 +1,32 @@
 // port-lint: source linux_android.rs
 package io.github.kotlinmania.getrandom
 
+import io.github.kotlinmania.rustlang.core.mem.maybeuninit.MaybeUninit
+import io.github.kotlinmania.rustlang.core.result.Result as RustResult
+
 /**
- * Implementation for Linux and Android environments.
- *
- * Mirrors upstream Rust Linux and Android implementation.
+ * Implementation for Linux and Android without `/dev/urandom` fallback.
  */
 public object LinuxAndroid {
     /**
-     * Fills [dest] with random bytes on Linux and Android.
+     * Fills [dest] with random bytes via the Linux/Android `getrandom` syscall.
      */
     public fun getrandomInner(dest: ByteArray): GetrandomResult {
-        if (dest.isEmpty()) return GetrandomResult.Ok
-        kotlin.random.Random.Default
-            .nextBytes(dest)
-        return GetrandomResult.Ok
+        if (dest.isEmpty()) {
+            return GetrandomResult.Ok
+        }
+        val uninit = Util.sliceAsUninitMutRust(dest)
+        return when (val res = getrandomInnerRust(uninit)) {
+            is RustResult.Ok -> {
+                Util.writeInitializedBytes(uninit, dest)
+                GetrandomResult.Ok
+            }
+            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
+        }
     }
+
+    internal fun getrandomInnerRust(
+        dest: MutableList<MaybeUninit<UByte>>,
+    ): RustResult<Unit, GetrandomError> =
+        UtilLibc.sysFillExactRust(dest, UtilLibc::getrandomSyscall)
 }

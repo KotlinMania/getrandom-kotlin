@@ -1,36 +1,55 @@
 // port-lint: source lazy.rs
 package io.github.kotlinmania.getrandom
 
+import io.github.kotlinmania.rustlang.core.sync.atomic.AtomicUsize
+import io.github.kotlinmania.rustlang.core.sync.atomic.Ordering.Relaxed
+import io.github.kotlinmania.rustlang.core.sync.atomic.load
+import io.github.kotlinmania.rustlang.core.sync.atomic.new
+import io.github.kotlinmania.rustlang.core.sync.atomic.store
+
 /**
- * Lazily initialized values mirroring upstream Rust `lazy.rs`.
+ * Lazily initialized atomic integer value backed by [AtomicUsize].
+ *
+ * Useful when rerunning initialization is preferable to locking.
+ * [unsyncInit] invokes an init function until it returns a value other than
+ * [UNINIT], then caches and returns that value on future calls.
  */
 public class LazyUsize {
-    private var value: Int = UNINIT
+    private val atomic: AtomicUsize = AtomicUsize.new(UNINIT)
 
+    /**
+     * Runs [init] if uninitialized, caching any result other than [UNINIT].
+     */
     public fun unsyncInit(init: () -> Int): Int {
-        if (value == UNINIT) {
-            value = init()
+        var current = atomic.load(Relaxed)
+        if (current == UNINIT) {
+            current = init()
+            atomic.store(current, Relaxed)
         }
-        return value
+        return current
     }
 
     public companion object {
-        public const val UNINIT: Int = -1
+        /** Sentinel indicating initialization has not completed. */
+        public const val UNINIT: Int = Int.MAX_VALUE
+
+        internal fun new(): LazyUsize = LazyUsize()
     }
 }
 
 /**
- * Lazily initialized boolean flag mirroring upstream Rust `lazy.rs`.
+ * Identical to [LazyUsize] except storing a boolean flag.
  */
 public class LazyBool {
-    private var initialized: Boolean = false
-    private var value: Boolean = false
+    private val inner: LazyUsize = LazyUsize.new()
 
-    public fun unsyncInit(init: () -> Boolean): Boolean {
-        if (!initialized) {
-            value = init()
-            initialized = true
-        }
-        return value
+    /**
+     * Evaluates [init] lazily and caches the resulting boolean.
+     */
+    public fun unsyncInit(init: () -> Boolean): Boolean =
+        inner.unsyncInit { if (init()) 1 else 0 } != 0
+
+    internal companion object {
+        internal fun new(): LazyBool = LazyBool()
     }
 }

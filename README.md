@@ -19,23 +19,22 @@ pub fn getrandom(dest: &mut [u8]) -> Result<(), Error>
 becomes Kotlin:
 
 ```kotlin
-public fun getrandom(dest: ByteArray): Result<Unit>
+public fun getrandom(dest: ByteArray): GetrandomResult
 ```
 
-Each platform's `actual` delegates to the most appropriate OS-provided
-entropy source:
+Each platform bridges directly to the operating system's native entropy source via `rust-lang-kotlin` FFI (`cinterop`, JNI, Node.js N-API, Web Crypto, and WASI):
 
-| Source set       | Backend                                                       |
-|------------------|---------------------------------------------------------------|
-| `linuxMain`      | `getrandom(2)` syscall via `platform.posix.getrandom`         |
-| `mingwMain`      | `BCryptGenRandom` via Windows CNG                             |
-| `appleMain`      | `CCRandomGenerateBytes` from CommonCrypto                     |
-| `androidNativeMain` | Bionic `getrandom(2)` syscall                              |
-| `androidMain`    | `java.security.SecureRandom`                                  |
-| `jvmMain`        | `java.security.SecureRandom`                                  |
-| `wasmWasiMain`   | `random_get` from WASI preview1                               |
-| `jsMain`         | `crypto.getRandomValues` (browser) / `crypto.randomFillSync` (node) |
-| `wasmJsMain`     | same as `jsMain` via `js(...)`                                |
+| Target / Source set | Backend                                                       |
+|---------------------|---------------------------------------------------------------|
+| `macosArm64`        | `getentropy(2)` in `libSystem`                                |
+| `ios*` / `tvos*` / `watchos*` | `CCRandomGenerateBytes` from CommonCrypto           |
+| `linuxX64` / `linuxArm64` | `getrandom(2)` syscall with `/dev/urandom` fallback     |
+| `androidNativeArm64` / `androidNativeX64` | Bionic `getrandom(2)` syscall with `/dev/urandom` fallback |
+| `mingwX64`          | `ProcessPrng` / `BCryptGenRandom` via Windows CNG             |
+| `jvmMain` / `androidMain` | Native JNI bridge (`getentropy`, `getrandom(2)`, `BCryptGenRandom`) |
+| `jsMain`            | Node.js N-API native addon / `crypto.randomFillSync` / Web `crypto.getRandomValues` |
+| `wasmJsMain`        | Web / runtime `crypto.getRandomValues`                        |
+| `wasmWasiMain`      | `random_get` from `wasi_snapshot_preview1`                    |
 
 ## Install
 
