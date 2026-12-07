@@ -114,6 +114,16 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
 
     private record FeatureTarget(Named target, Object mainCompilation, FeatureSources main, List<FeatureTest> tests) {}
 
+    private record FeatureTaskDependencies(
+        List<Object> compile,
+        List<Object> test,
+        List<Object> testBinaries
+    ) {
+        FeatureTaskDependencies() {
+            this(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        }
+    }
+
     @Override
     public void apply(Project project) {
         List<FeatureSpec> specs = readFeatureSpecs(project);
@@ -176,8 +186,10 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
 
         wireArchitectureSourceSets(project, sourceSets);
 
-        List<Object> featureCompileTasks = new ArrayList<>();
-        List<Object> featureTestTasks = new ArrayList<>();
+        Map<String, FeatureTaskDependencies> featureTasksByTarget = new LinkedHashMap<>();
+        for (Named target : targets) {
+            featureTasksByTarget.put(target.getName(), new FeatureTaskDependencies());
+        }
 
         if (!specs.isEmpty()) {
             VersionCatalog libs = resolveVersionCatalog(project);
@@ -248,6 +260,7 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
                 for (FeatureTarget featureTarget : featureTargets) {
                     Named target = featureTarget.target();
                     String targetName = target.getName();
+                    FeatureTaskDependencies dependencies = featureTasksByTarget.get(targetName);
                     Object mainComp = featureTarget.mainCompilation();
                     if ("android".equals(targetName)) {
                         Object androidFeatureMain = createFeatureMainSourceSet(sourceSets, spec, libs, commonImplBundles, "androidFeature");
@@ -255,12 +268,12 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
                             ? createFeatureTestSourceSet(sourceSets, spec, libs, testBundles, "androidFeature")
                             : null;
                         attachAndroidFeature(sourceSets, spec, featureTarget, androidFeatureMain, androidFeatureTest);
-                        featureCompileTasks.add(invokeNoArg(mainComp, "getCompileTaskProvider"));
+                        dependencies.compile().add(invokeNoArg(mainComp, "getCompileTaskProvider"));
                         for (FeatureTest test : featureTarget.tests()) {
-                            featureCompileTasks.add(invokeNoArg(test.baseCompilation(), "getCompileTaskProvider"));
+                            dependencies.compile().add(invokeNoArg(test.baseCompilation(), "getCompileTaskProvider"));
                             Object leaf = invokeNoArg(test.baseCompilation(), "getDefaultSourceSet");
                             if ("androidHostTest".equals(((Named) leaf).getName())) {
-                                featureTestTasks.add(project.getTasks().matching(t -> "testAndroidHostTest".equals(t.getName())));
+                                dependencies.test().add(project.getTasks().matching(t -> "testAndroidHostTest".equals(t.getName())));
                             }
                         }
                         continue;
@@ -292,7 +305,7 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
                     }
 
                     exposeCapabilityVariant(project, target, spec, featureComp);
-                    featureCompileTasks.add(invokeNoArg(featureComp, "getCompileTaskProvider"));
+                    dependencies.compile().add(invokeNoArg(featureComp, "getCompileTaskProvider"));
 
                     for (FeatureTest test : featureTarget.tests()) {
                         Object testComp = createFeatureTestCompilation(target, spec, mainComp, featureComp, targetComps);
@@ -302,33 +315,37 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
                             sourceSets, testDefaultSs, test.sources(), spec, "Test"
                         );
                         Object compileTask = invokeNoArg(testComp, "getCompileTaskProvider");
-                        featureCompileTasks.add(compileTask);
+                        dependencies.compile().add(compileTask);
                         if (isNativeTarget(target)) {
                             attachFeatureCinterops(project, mainComp, testDefaultSs);
                         }
                         if (isWebTarget(targetName)) {
                             wireWebYarnLockDependency(project, targetName, compileTask);
                         }
-                        Object hostTestTask = registerFeatureTestTask(project, target, spec, testComp);
-                        if (hostTestTask != null) {
-                            featureTestTasks.add(hostTestTask);
-                        }
+                        registerFeatureTestTasks(project, target, spec, testComp, dependencies);
                     }
                 }
             }
             excludeFfiActualsFromMainSourceSets(sourceSets, activeSpecs);
         }
 
+        for (Named target : targets) {
+            String targetName = target.getName();
+            if (!"metadata".equals(targetName)) {
+                registerTargetFeatureTasks(project, target, featureTasksByTarget.get(targetName));
+            }
+        }
+
         TaskProvider<Task> compileFeatures = project.getTasks().register("compileFeaturePartitions", task -> {
             task.setGroup("build");
             task.setDescription("Compiles all target-scoped feature main and test partitions.");
-            task.dependsOn(featureCompileTasks);
+            task.dependsOn(featureTasksByTarget.values().stream().flatMap(dependencies -> dependencies.compile().stream()).toList());
         });
 
         TaskProvider<Task> testFeatures = project.getTasks().register("testFeaturePartitions", task -> {
             task.setGroup("verification");
             task.setDescription("Runs local feature partition tests, including supported Apple simulators.");
-            task.dependsOn(featureTestTasks);
+            task.dependsOn(featureTasksByTarget.values().stream().flatMap(dependencies -> dependencies.test().stream()).toList());
         });
         Set<String> compileAggregates = Set.of("build", "buildAllTargets", "compileAllTargets");
         project.getTasks().matching(task -> compileAggregates.contains(task.getName()))
@@ -336,6 +353,28 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
         Set<String> runtimeAggregates = Set.of("test", "verifyPublicationRuntimes");
         project.getTasks().matching(task -> runtimeAggregates.contains(task.getName()))
             .configureEach(task -> task.dependsOn(testFeatures));
+    }
+
+    private static void registerTargetFeatureTasks(Project project, Named target, FeatureTaskDependencies dependencies) {
+        String targetName = target.getName();
+        String targetCap = targetName.substring(0, 1).toUpperCase(Locale.ROOT) + targetName.substring(1);
+        project.getTasks().register("compile" + targetCap + "FeaturePartitions", task -> {
+            task.setGroup("build");
+            task.setDescription("Compiles feature main and test partitions for " + targetName + ".");
+            task.dependsOn(dependencies.compile());
+        });
+        project.getTasks().register("test" + targetCap + "FeaturePartitions", task -> {
+            task.setGroup("verification");
+            task.setDescription("Runs feature partition tests for " + targetName + ".");
+            task.dependsOn(dependencies.test());
+        });
+        if (isNativeTarget(target)) {
+            project.getTasks().register(targetName + "FeatureTestBinaries", task -> {
+                task.setGroup("build");
+                task.setDescription("Links feature test binaries for " + targetName + ".");
+                task.dependsOn(dependencies.testBinaries());
+            });
+        }
     }
 
     private static List<FeatureTarget> selectFeatureTargets(
@@ -692,11 +731,12 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
         }
     }
 
-    private static Object registerFeatureTestTask(
+    private static void registerFeatureTestTasks(
         Project project,
         Named target,
         FeatureSpec spec,
-        Object testComp
+        Object testComp,
+        FeatureTaskDependencies dependencies
     ) {
         String targetName = target.getName();
         String runName = "feature" + spec.capName();
@@ -722,6 +762,7 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
                 invokeActionMethod(testRun, "configureAllExecutions", execRun -> {
                     TaskProvider<?> task = (TaskProvider<?>) invokeNoArg(execRun, "getExecutionTask");
                     wireWebYarnLockDependency(project, targetName, task);
+                    wireWebFeatureTestToBaseRuntime(project, spec, task);
                     // The Kotlin plugin otherwise supplies the default test executable to every run.
                     task.configure(exec -> ((RegularFileProperty) invokeNoArg(exec, "getInputFileProperty")).set(input));
                 });
@@ -733,7 +774,8 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
                     }
                 });
             }
-            return aggTask;
+            dependencies.test().add(aggTask);
+            return;
         }
         if (isNativeTarget(target)) {
             boolean hasKotlinTestRun = isNativeTargetWithTests(target);
@@ -742,27 +784,39 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
             boolean hasNativeRunner = NON_APPLE_NATIVE_TARGETS.contains(targetName)
                 && project.getTasks().getNames().contains(validationTask);
             if (!hasKotlinTestRun && !hasNativeRunner) {
-                return null;
+                return;
             }
             Object binaries = invokeNoArg(target, "getBinaries");
             Object debugType = invokeNoArg(binaries, "getDEBUG");
             Action<Object> configureBinary = testExec -> invokeOneArg(testExec, "setCompilation", testComp);
             invokeTestBinaryCreation(binaries, runName, Collections.singletonList(debugType), configureBinary);
             Object testBinary = findNativeTestBinary(binaries, runName, debugType);
+            Object linkTask = invokeNoArg(testBinary, "getLinkTaskProvider");
+            dependencies.testBinaries().add(linkTask);
             if (hasKotlinTestRun) {
                 @SuppressWarnings("unchecked")
                 NamedDomainObjectContainer<Object> testRuns =
                     (NamedDomainObjectContainer<Object>) invokeNoArg(target, "getTestRuns");
                 Object testRun = testRuns.create(runName, run -> invokeOneArg(run, "setExecutionSourceFrom", testBinary));
                 if (isLocallyRunnableNativeTarget(targetName)) {
-                    return invokeNoArg(testRun, "getExecutionTask");
+                    dependencies.test().add(invokeNoArg(testRun, "getExecutionTask"));
+                    return;
                 }
             }
             if (hasNativeRunner) {
-                return registerNativeFeatureValidation(project, targetCap, spec, validationTask, testBinary);
+                dependencies.test().add(registerNativeFeatureValidation(project, targetCap, spec, validationTask, testBinary, linkTask));
             }
         }
-        return null;
+    }
+
+    private static void wireWebFeatureTestToBaseRuntime(Project project, FeatureSpec spec, TaskProvider<?> featureTask) {
+        String featureSuffix = "Feature" + spec.capName() + "Test";
+        String featureTaskName = featureTask.getName();
+        if (featureTaskName.endsWith(featureSuffix)) {
+            String baseTaskName = featureTaskName.substring(0, featureTaskName.length() - featureSuffix.length()) + "Test";
+            project.getTasks().matching(task -> baseTaskName.equals(task.getName()))
+                .configureEach(task -> task.dependsOn(featureTask));
+        }
     }
 
     private static TaskProvider<BuildToolTask> registerNativeFeatureValidation(
@@ -770,11 +824,11 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
         String targetCap,
         FeatureSpec spec,
         String validationTask,
-        Object testBinary
+        Object testBinary,
+        Object linkTask
     ) {
         TaskProvider<BuildToolTask> base = project.getTasks().named(validationTask, BuildToolTask.class);
         String name = "validate" + targetCap + "Feature" + spec.capName() + "Runtime";
-        Object linkTask = invokeNoArg(testBinary, "getLinkTaskProvider");
         return project.getTasks().register(name, BuildToolTask.class, task -> {
             task.setGroup("verification");
             task.setDescription("Runs the linked " + spec.name() + " feature tests on " + targetCap + ".");
