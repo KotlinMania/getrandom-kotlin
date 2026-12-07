@@ -1,5 +1,6 @@
 package io.github.kotlinmania.build;
 
+import java.io.File;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -734,19 +735,64 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
             }
             return aggTask;
         }
-        if (isNativeTarget(target) && isNativeTargetWithTests(target)) {
+        if (isNativeTarget(target)) {
+            boolean hasKotlinTestRun = isNativeTargetWithTests(target);
+            String targetCap = targetName.substring(0, 1).toUpperCase(Locale.ROOT) + targetName.substring(1);
+            String validationTask = "validate" + targetCap + "Runtime";
+            boolean hasNativeRunner = NON_APPLE_NATIVE_TARGETS.contains(targetName)
+                && project.getTasks().getNames().contains(validationTask);
+            if (!hasKotlinTestRun && !hasNativeRunner) {
+                return null;
+            }
             Object binaries = invokeNoArg(target, "getBinaries");
             Object debugType = invokeNoArg(binaries, "getDEBUG");
             Action<Object> configureBinary = testExec -> invokeOneArg(testExec, "setCompilation", testComp);
             invokeTestBinaryCreation(binaries, runName, Collections.singletonList(debugType), configureBinary);
             Object testBinary = findNativeTestBinary(binaries, runName, debugType);
-            @SuppressWarnings("unchecked")
-            NamedDomainObjectContainer<Object> testRuns =
-                (NamedDomainObjectContainer<Object>) invokeNoArg(target, "getTestRuns");
-            Object testRun = testRuns.create(runName, run -> invokeOneArg(run, "setExecutionSourceFrom", testBinary));
-            return isLocallyRunnableNativeTarget(targetName) ? invokeNoArg(testRun, "getExecutionTask") : null;
+            if (hasKotlinTestRun) {
+                @SuppressWarnings("unchecked")
+                NamedDomainObjectContainer<Object> testRuns =
+                    (NamedDomainObjectContainer<Object>) invokeNoArg(target, "getTestRuns");
+                Object testRun = testRuns.create(runName, run -> invokeOneArg(run, "setExecutionSourceFrom", testBinary));
+                if (isLocallyRunnableNativeTarget(targetName)) {
+                    return invokeNoArg(testRun, "getExecutionTask");
+                }
+            }
+            if (hasNativeRunner) {
+                return registerNativeFeatureValidation(project, targetCap, spec, validationTask, testBinary);
+            }
         }
         return null;
+    }
+
+    private static TaskProvider<BuildToolTask> registerNativeFeatureValidation(
+        Project project,
+        String targetCap,
+        FeatureSpec spec,
+        String validationTask,
+        Object testBinary
+    ) {
+        TaskProvider<BuildToolTask> base = project.getTasks().named(validationTask, BuildToolTask.class);
+        String name = "validate" + targetCap + "Feature" + spec.capName() + "Runtime";
+        Object linkTask = invokeNoArg(testBinary, "getLinkTaskProvider");
+        return project.getTasks().register(name, BuildToolTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription("Runs the linked " + spec.name() + " feature tests on " + targetCap + ".");
+            task.dependsOn(linkTask);
+            task.mustRunAfter(base);
+            task.getToolClass().set(base.flatMap(BuildToolTask::getToolClass));
+            task.getArguments().set(base.flatMap(BuildToolTask::getArguments).map(arguments -> {
+                List<String> adapted = new ArrayList<>(arguments);
+                int binary = adapted.indexOf("--binary");
+                int report = adapted.indexOf("--report-dir");
+                if (binary < 0 || binary + 1 >= adapted.size() || report < 0 || report + 1 >= adapted.size()) {
+                    throw new GradleException(validationTask + " must configure --binary and --report-dir");
+                }
+                adapted.set(binary + 1, ((File) invokeNoArg(testBinary, "getOutputFile")).getAbsolutePath());
+                adapted.set(report + 1, new File(adapted.get(report + 1), "features/" + spec.name()).getPath());
+                return adapted;
+            }));
+        });
     }
 
     private static boolean isWebTarget(String name) {
