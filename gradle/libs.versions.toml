@@ -40,6 +40,3 @@ rust-lang-kotlin = { module = "io.github.kotlinmania:rust-lang-kotlin", version.
 getrandom-commonMain = [
   "rust-lang-kotlin",
 ]
-rust-lang-commonMain = [
-  "rust-lang-kotlin",
-]
