@@ -59,6 +59,10 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
         "androidNativeX64"
     );
 
+    private static final Set<String> APPLE_SIMULATOR_TARGETS = Set.of(
+        "iosSimulatorArm64", "tvosSimulatorArm64", "watchosSimulatorArm64"
+    );
+
     private record ArchitectureSourceSet(String name, String parent, List<String> targets) {}
 
     private static final List<ArchitectureSourceSet> ARCHITECTURE_SOURCE_SETS = List.of(
@@ -322,7 +326,7 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
 
         TaskProvider<Task> testFeatures = project.getTasks().register("testFeaturePartitions", task -> {
             task.setGroup("verification");
-            task.setDescription("Runs host-executable feature partition test suites.");
+            task.setDescription("Runs local feature partition tests, including supported Apple simulators.");
             task.dependsOn(featureTestTasks);
         });
         Set<String> compileAggregates = Set.of("build", "buildAllTargets", "compileAllTargets");
@@ -740,7 +744,7 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
             NamedDomainObjectContainer<Object> testRuns =
                 (NamedDomainObjectContainer<Object>) invokeNoArg(target, "getTestRuns");
             Object testRun = testRuns.create(runName, run -> invokeOneArg(run, "setExecutionSourceFrom", testBinary));
-            return isHostRunnableNativeTarget(targetName) ? invokeNoArg(testRun, "getExecutionTask") : null;
+            return isLocallyRunnableNativeTarget(targetName) ? invokeNoArg(testRun, "getExecutionTask") : null;
         }
         return null;
     }
@@ -813,12 +817,12 @@ public class FeaturePartitionPlugin implements Plugin<Project> {
         throw new GradleException("KotlinNativeBinaryContainer.getTest(String, NativeBuildType) not found");
     }
 
-    private static boolean isHostRunnableNativeTarget(String targetName) {
+    private static boolean isLocallyRunnableNativeTarget(String targetName) {
         String osName = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
         boolean isArm64 = arch.contains("aarch64") || arch.contains("arm64");
         if (osName.contains("mac")) {
-            return isArm64 && "macosArm64".equals(targetName);
+            return isArm64 && ("macosArm64".equals(targetName) || APPLE_SIMULATOR_TARGETS.contains(targetName));
         }
         if (osName.contains("linux")) {
             return (isArm64 && "linuxArm64".equals(targetName)) || (!isArm64 && "linuxX64".equals(targetName));
