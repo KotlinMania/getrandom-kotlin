@@ -4,9 +4,7 @@ package io.github.kotlinmania.getrandom
 /**
  * Standard error conversions and integrations for [GetrandomError].
  *
- * In upstream Rust, this module provides `From<Error> for std::io::Error`
- * and implements `std::error::Error`. In Kotlin Multiplatform, we provide
- * conversion to platform exception descriptions and error inspection helpers.
+ * Mirrors upstream error trait and I/O error conversion helpers.
  */
 public object ErrorImpls {
     /**
@@ -20,4 +18,10 @@ public object ErrorImpls {
      */
     public fun hasRawOsError(error: GetrandomError): Boolean =
         error.rawOsError != null
+
+    internal fun from(err: Error): GetrandomError =
+        when (val errno = err.rawOsError()) {
+            null -> err.toGetrandomError()
+            else -> GetrandomError.from(errno.toUInt())
+        }
 }

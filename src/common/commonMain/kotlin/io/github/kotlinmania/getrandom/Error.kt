@@ -1,48 +1,111 @@
 // port-lint: source error.rs
 package io.github.kotlinmania.getrandom
 
+import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
+import io.github.kotlinmania.rustlang.core.intrinsics.kmAlloc
+import io.github.kotlinmania.rustlang.core.intrinsics.kmDealloc
+import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.num.nichetypes.NonZeroU32Inner
+import io.github.kotlinmania.rustlang.core.num.nonzero.NonZero
+import io.github.kotlinmania.rustlang.core.num.nonzero.NonZeroU32
+import io.github.kotlinmania.rustlang.core.ptr.ConstPtr
+import io.github.kotlinmania.rustlang.core.ptr.MutPtr
+import io.github.kotlinmania.rustlang.core.ptr.constptr.read
+import io.github.kotlinmania.rustlang.core.str.converts.fromUtf8
+import io.github.kotlinmania.rustlang.core.result.Result as RustResult
+
 /**
- * A small and compatible error type.
+ * A small and portable error type.
  *
- * Mirrors upstream Rust `getrandom::Error`. Non-`Throwable` — exposing
- * a `Throwable` subclass in commonMain leaks `Array<Any?>` into the
- * Swift Export bridge (workspace AGENTS.md §4).
+ * [GetrandomError.rawOsError] indicates if the error is from the OS, and
+ * if so, which error code the OS gave the application.
  *
- * @property code Non-zero error code. Values below [INTERNAL_START] are
- *   raw OS errors (positive `Int` from errno, GetLastError, etc.).
- *   Values at or above [INTERNAL_START] are reserved internal sentinels
- *   like [UNSUPPORTED], [WEB_CRYPTO], etc.
+ * Internally this type carries a non-zero 32-bit unsigned code, with certain
+ * values reserved for internal and custom error sentinels; see
+ * [GetrandomError.INTERNAL_START] and [GetrandomError.CUSTOM_START].
  */
 public data class GetrandomError(
     public val code: UInt,
 ) {
     /** Human-readable description of this error. */
     public val displayMessage: String
-        get() = internalDesc(this) ?: "getrandom: OS error (code=$code)"
+        get() = buildString { fmtDisplay(this) }
 
     /** Raw OS errno-style value, or `null` when this is an internal sentinel. */
     public val rawOsError: Int?
-        get() = if (code < INTERNAL_START.code) code.toInt() else null
+        get() = if (code != 0u && code < INTERNAL_START.code) code.toInt() else null
+
+    internal fun toRustError(): Error =
+        Error(NonZeroU32(NonZero.newUnchecked<NonZeroU32Inner, UInt>(if (code == 0u) UNEXPECTED.code else code).get()))
+
+    internal fun fmt(f: StringBuilder) {
+        toRustError().fmt(f)
+    }
+
+    internal fun fmtDisplay(f: StringBuilder) {
+        val errno = rawOsError
+        if (errno != null) {
+            val buf = MutableList(128) { 0u.toUByte() }
+            val errText = osErr(errno, buf)
+            if (errText != null) {
+                f.append(errText)
+            } else {
+                f.append("OS Error: $errno")
+            }
+        } else {
+            val desc = internalDesc(this)
+            if (desc != null) {
+                f.append(desc)
+            } else {
+                f.append("Unknown Error: $code")
+            }
+        }
+    }
 
     public companion object {
-        /** Threshold above which codes are internal sentinels (matches upstream Rust). */
+        /** Codes below this point represent OS errors (positive 32-bit values). */
         public val INTERNAL_START: GetrandomError = GetrandomError(1u shl 31)
 
-        /** Threshold for custom user-defined errors. */
+        /** Codes at or above this point can be used by users to define custom errors. */
         public val CUSTOM_START: GetrandomError = GetrandomError((1u shl 31) + (1u shl 30))
 
+        /** This target/platform is not supported by getrandom. */
         public val UNSUPPORTED: GetrandomError = internalError(0u)
+
+        /** The platform-specific errno returned a non-positive value. */
         public val ERRNO_NOT_POSITIVE: GetrandomError = internalError(1u)
+
+        /** Encountered an unexpected situation which should not happen in practice. */
         public val UNEXPECTED: GetrandomError = internalError(2u)
+
+        /** Call to CCRandomGenerateBytes failed on iOS, tvOS, or watchOS. */
         public val IOS_SEC_RANDOM: GetrandomError = internalError(3u)
+
+        /** Call to Windows RtlGenRandom failed. */
         public val WINDOWS_RTL_GEN_RANDOM: GetrandomError = internalError(4u)
+
+        /** RDRAND instruction failed due to a hardware issue. */
         public val FAILED_RDRAND: GetrandomError = internalError(5u)
+
+        /** RDRAND instruction unsupported on this target. */
         public val NO_RDRAND: GetrandomError = internalError(6u)
+
+        /** The environment does not support the Web Crypto API. */
         public val WEB_CRYPTO: GetrandomError = internalError(7u)
+
+        /** Calling Web Crypto API crypto.getRandomValues failed. */
         public val WEB_GET_RANDOM_VALUES: GetrandomError = internalError(8u)
+
+        /** On VxWorks, call to randSecure failed (RNG is not yet initialized). */
         public val VXWORKS_RAND_SECURE: GetrandomError = internalError(11u)
+
+        /** Node.js does not have the crypto CommonJS module. */
         public val NODE_CRYPTO: GetrandomError = internalError(12u)
+
+        /** Calling Node.js function crypto.randomFillSync failed. */
         public val NODE_RANDOM_FILL_SYNC: GetrandomError = internalError(13u)
+
+        /** Called from an ES module on Node.js. */
         public val NODE_ES_MODULE: GetrandomError = internalError(14u)
 
         /** WASI-specific error sentinel. */
@@ -52,6 +115,9 @@ public data class GetrandomError(
             GetrandomError((1u shl 31) + n)
 
         public fun from(code: UInt): GetrandomError = GetrandomError(code)
+
+        internal fun fromNonZero(code: NonZero<UInt, NonZeroU32Inner>): GetrandomError =
+            GetrandomError(code.get())
 
         public fun internalDesc(error: GetrandomError): String? =
             when (error) {
@@ -73,3 +139,128 @@ public data class GetrandomError(
             }
     }
 }
+
+internal class Error(
+    internal val value: NonZeroU32,
+) {
+    fun rawOsError(): Int? =
+        if (value.get() < INTERNAL_START) {
+            value.get().toInt()
+        } else {
+            null
+        }
+
+    fun code(): NonZeroU32 = value
+
+    fun toGetrandomError(): GetrandomError = GetrandomError(value.get())
+
+    fun fmt(f: StringBuilder) {
+        val dbg = DebugStruct(f, "Error")
+        val errno = rawOsError()
+        if (errno != null) {
+            dbg.field("os_error", errno)
+            val buf = MutableList(128) { 0u.toUByte() }
+            val errDesc = osErr(errno, buf)
+            if (errDesc != null) {
+                dbg.field("description", errDesc)
+            }
+        } else {
+            val desc = internalDesc(this)
+            if (desc != null) {
+                dbg.field("internal_code", value.get())
+                dbg.field("description", desc)
+            } else {
+                dbg.field("unknown_code", value.get())
+            }
+        }
+        dbg.finish()
+    }
+
+    fun fmtDisplay(f: StringBuilder) {
+        val errno = rawOsError()
+        if (errno != null) {
+            val buf = MutableList(128) { 0u.toUByte() }
+            val errDesc = osErr(errno, buf)
+            if (errDesc != null) {
+                f.append(errDesc)
+            } else {
+                f.append("OS Error: $errno")
+            }
+        } else {
+            val desc = internalDesc(this)
+            if (desc != null) {
+                f.append(desc)
+            } else {
+                f.append("Unknown Error: ${value.get()}")
+            }
+        }
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is Error && value.get() == other.value.get()
+
+    override fun hashCode(): Int = value.get().hashCode()
+
+    override fun toString(): String = buildString { fmtDisplay(this) }
+
+    companion object {
+        const val INTERNAL_START: UInt = 0x80000000u
+        const val CUSTOM_START: UInt = 0xC0000000u
+
+        val UNSUPPORTED: Error = internalError(0u)
+        val ERRNO_NOT_POSITIVE: Error = internalError(1u)
+        val UNEXPECTED: Error = internalError(2u)
+        val IOS_SEC_RANDOM: Error = internalError(3u)
+        val WINDOWS_RTL_GEN_RANDOM: Error = internalError(4u)
+        val FAILED_RDRAND: Error = internalError(5u)
+        val NO_RDRAND: Error = internalError(6u)
+        val WEB_CRYPTO: Error = internalError(7u)
+        val WEB_GET_RANDOM_VALUES: Error = internalError(8u)
+        val VXWORKS_RAND_SECURE: Error = internalError(11u)
+        val NODE_CRYPTO: Error = internalError(12u)
+        val NODE_RANDOM_FILL_SYNC: Error = internalError(13u)
+        val NODE_ES_MODULE: Error = internalError(14u)
+
+        fun from(code: NonZero<UInt, NonZeroU32Inner>): Error = Error(NonZeroU32(code.get()))
+    }
+}
+
+internal fun internalError(n: UShort): Error {
+    val rawCode = Error.INTERNAL_START + n.toUInt()
+    val nonZero = NonZero.newUnchecked<NonZeroU32Inner, UInt>(rawCode)
+    return Error(NonZeroU32(nonZero.get()))
+}
+
+internal fun osErr(
+    errno: Int,
+    buf: MutableList<UByte>,
+): String? {
+    if (buf.isEmpty()) {
+        return null
+    }
+    val byteLen = buf.size.toLong()
+    val nativeAddr = kmAlloc(byteLen, 1L)
+    if (nativeAddr == 0L) {
+        return null
+    }
+    try {
+        if (getrandomSysStrerrorR(errno, MutPtr(nativeAddr), byteLen.toULong()) != 0) {
+            return null
+        }
+        for (index in 0 until buf.size) {
+            buf[index] = ConstPtr(nativeAddr + index.toLong()).read(PrimitiveLayouts.U8)
+        }
+    } finally {
+        kmDealloc(nativeAddr, byteLen, 1L)
+    }
+    val n = buf.size
+    val nullIdx = buf.indexOfFirst { byteVal -> byteVal == 0u.toUByte() }
+    val endIdx = if (nullIdx >= 0) nullIdx else n
+    return when (val decoded = fromUtf8(buf.subList(0, endIdx))) {
+        is RustResult.Ok -> decoded.okValue()
+        is RustResult.Err -> null
+    }
+}
+
+internal fun internalDesc(error: Error): String? =
+    GetrandomError.internalDesc(error.toGetrandomError())

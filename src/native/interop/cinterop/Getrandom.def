@@ -1,0 +1,7 @@
+package = io.github.kotlinmania.getrandom.cinterop
+headers = getrandom_wrapper.h
+headerFilter = getrandom_wrapper.h
+compilerOpts = -Isrc/native/interop/cinterop
+staticLibraries = getrandom_wrapper.a
+noStringConversion = getrandomSysOpenReadonly getrandomSysDlsym
+linkerOpts.mingw = -lbcrypt -ladvapi32
