@@ -40,7 +40,7 @@ Each platform bridges directly to the operating system's native entropy source v
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.kotlinmania:getrandom-kotlin:0.2.0")
+    implementation("io.github.kotlinmania:getrandom-kotlin:0.2.1")
 }
 ```
 
