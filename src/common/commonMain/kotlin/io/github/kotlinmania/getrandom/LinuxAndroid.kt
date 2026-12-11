@@ -15,13 +15,14 @@ public object LinuxAndroid {
         if (dest.isEmpty()) {
             return GetrandomResult.Ok
         }
-        val uninit = Util.sliceAsUninitMutRust(dest)
-        return when (val res = getrandomInnerRust(uninit)) {
-            is RustResult.Ok -> {
-                Util.writeInitializedBytes(uninit, dest)
-                GetrandomResult.Ok
+        return Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+            when (val res = getrandomInnerRust(uninit)) {
+                is RustResult.Ok -> {
+                    Util.writeInitializedBytes(uninit, dest)
+                    GetrandomResult.Ok
+                }
+                is RustResult.Err -> GetrandomResult.Failure(res.errValue())
             }
-            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
     }
 

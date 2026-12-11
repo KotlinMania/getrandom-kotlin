@@ -150,7 +150,7 @@ public object UtilLibc {
                 val limit = minOf(written.toInt(), buf.size)
                 for (idx in 0 until limit) {
                     val b = ConstPtr(nativeAddr + idx.toLong()).read(PrimitiveLayouts.U8)
-                    buf[idx] = MaybeUninit.new(b, PrimitiveLayouts.U8)
+                    buf[idx].write(b)
                 }
             }
             return written

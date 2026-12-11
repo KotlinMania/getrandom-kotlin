@@ -23,13 +23,14 @@ public object Solaris {
         if (dest.isEmpty()) {
             return GetrandomResult.Ok
         }
-        val uninit = Util.sliceAsUninitMutRust(dest)
-        return when (val res = getrandomInnerRust(uninit)) {
-            is RustResult.Ok -> {
-                Util.writeInitializedBytes(uninit, dest)
-                GetrandomResult.Ok
+        return Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+            when (val res = getrandomInnerRust(uninit)) {
+                is RustResult.Ok -> {
+                    Util.writeInitializedBytes(uninit, dest)
+                    GetrandomResult.Ok
+                }
+                is RustResult.Err -> GetrandomResult.Failure(res.errValue())
             }
-            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
     }
 
@@ -58,7 +59,7 @@ public object Solaris {
                 }
                 for (idx in 0 until chunkLen) {
                     val b = ConstPtr(nativeAddr + idx.toLong()).read(PrimitiveLayouts.U8)
-                    dest[offset + idx] = MaybeUninit.new(b, PrimitiveLayouts.U8)
+                    dest[offset + idx].write(b)
                 }
                 offset += chunkLen
             }

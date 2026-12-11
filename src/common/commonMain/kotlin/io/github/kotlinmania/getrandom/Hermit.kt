@@ -25,13 +25,14 @@ public object Hermit {
         if (dest.isEmpty()) {
             return GetrandomResult.Ok
         }
-        val uninit = Util.sliceAsUninitMutRust(dest)
-        return when (val res = getrandomInnerRust(uninit)) {
-            is RustResult.Ok -> {
-                Util.writeInitializedBytes(uninit, dest)
-                GetrandomResult.Ok
+        return Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+            when (val res = getrandomInnerRust(uninit)) {
+                is RustResult.Ok -> {
+                    Util.writeInitializedBytes(uninit, dest)
+                    GetrandomResult.Ok
+                }
+                is RustResult.Err -> GetrandomResult.Failure(res.errValue())
             }
-            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
     }
 
@@ -52,7 +53,7 @@ public object Hermit {
                     val count = res.toInt()
                     for (idx in 0 until count) {
                         val b = ConstPtr(nativeAddr + idx.toLong()).read(PrimitiveLayouts.U8)
-                        current[idx] = MaybeUninit.new(b, PrimitiveLayouts.U8)
+                        current[idx].write(b)
                     }
                     current = current.subList(count, current.size)
                     continue

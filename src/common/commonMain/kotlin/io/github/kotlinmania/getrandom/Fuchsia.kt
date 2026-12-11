@@ -21,13 +21,14 @@ public object Fuchsia {
         if (dest.isEmpty()) {
             return GetrandomResult.Ok
         }
-        val uninit = Util.sliceAsUninitMutRust(dest)
-        return when (val res = getrandomInnerRust(uninit)) {
-            is RustResult.Ok -> {
-                Util.writeInitializedBytes(uninit, dest)
-                GetrandomResult.Ok
+        return Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+            when (val res = getrandomInnerRust(uninit)) {
+                is RustResult.Ok -> {
+                    Util.writeInitializedBytes(uninit, dest)
+                    GetrandomResult.Ok
+                }
+                is RustResult.Err -> GetrandomResult.Failure(res.errValue())
             }
-            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
     }
 
@@ -48,7 +49,7 @@ public object Fuchsia {
             }
             for (idx in dest.indices) {
                 val b = ConstPtr(nativeAddr + idx.toLong()).read(PrimitiveLayouts.U8)
-                dest[idx] = MaybeUninit.new(b, PrimitiveLayouts.U8)
+                dest[idx].write(b)
             }
             return RustResult.Ok(Unit)
         } finally {

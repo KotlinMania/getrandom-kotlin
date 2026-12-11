@@ -23,13 +23,14 @@ public object GetrandomMod {
         if (dest.isEmpty()) {
             return GetrandomResult.Ok
         }
-        val uninit = Util.sliceAsUninitMutRust(dest)
-        return when (val res = getrandomInnerRust(uninit)) {
-            is RustResult.Ok -> {
-                Util.writeInitializedBytes(uninit, dest)
-                GetrandomResult.Ok
+        return Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+            when (val res = getrandomInnerRust(uninit)) {
+                is RustResult.Ok -> {
+                    Util.writeInitializedBytes(uninit, dest)
+                    GetrandomResult.Ok
+                }
+                is RustResult.Err -> GetrandomResult.Failure(res.errValue())
             }
-            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
     }
 
@@ -49,7 +50,7 @@ public object GetrandomMod {
                         val limit = minOf(written.toInt(), buf.size)
                         for (idx in 0 until limit) {
                             val b = ConstPtr(nativeAddr + idx.toLong()).read(PrimitiveLayouts.U8)
-                            buf[idx] = MaybeUninit.new(b, PrimitiveLayouts.U8)
+                            buf[idx].write(b)
                         }
                     }
                     written

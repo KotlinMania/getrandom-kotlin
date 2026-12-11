@@ -12,9 +12,9 @@ internal object GetrandomJniBridge {
     }
 
     private fun loadNativeLibrary() {
-        val pathSep = System.getProperty("path.separator", ":")
-        val libPathProp = System.getProperty("java.library.path", "")
-        val osRaw = System.getProperty("os.name", "").lowercase()
+        val pathSep = System.getProperty("path.separator") ?: ":"
+        val libPathProp = System.getProperty("java.library.path") ?: ""
+        val osRaw = (System.getProperty("os.name") ?: "").lowercase()
         val libFileName =
             when {
                 osRaw.contains("win") -> "getrandom_jni.dll"

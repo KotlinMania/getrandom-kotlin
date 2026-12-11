@@ -1,6 +1,5 @@
 package io.github.kotlinmania.getrandom
 
-import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.maybeuninit.MaybeUninit
 import io.github.kotlinmania.rustlang.core.result.Result as RustResult
 
@@ -12,19 +11,19 @@ import io.github.kotlinmania.rustlang.core.result.Result as RustResult
  * partial reads. If [dest] is empty, [getrandom] immediately returns
  * [GetrandomResult.Ok] without invoking the underlying operating system.
  */
-public fun getrandom(dest: ByteArray): GetrandomResult {
-    val uninit = Util.sliceAsUninitMutRust(dest)
-    return when (val res = getrandomUninitRust(uninit)) {
-        is RustResult.Ok -> {
-            val initialized = res.okValue()
-            for (idx in dest.indices) {
-                dest[idx] = initialized[idx].toByte()
+public fun getrandom(dest: ByteArray): GetrandomResult =
+    Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+        when (val res = getrandomUninitRust(uninit)) {
+            is RustResult.Ok -> {
+                val initialized = res.okValue()
+                for (idx in dest.indices) {
+                    dest[idx] = initialized[idx].toByte()
+                }
+                GetrandomResult.Ok
             }
-            GetrandomResult.Ok
+            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
-        is RustResult.Err -> GetrandomResult.Failure(res.errValue())
     }
-}
 
 /**
  * Version of [getrandom] which fills potentially uninitialized buffer [dest]
@@ -34,19 +33,17 @@ public fun getrandomUninit(dest: ByteArray): GetrandomResult {
     if (dest.isEmpty()) {
         return GetrandomResult.Ok
     }
-    val uninit = ArrayList<MaybeUninit<UByte>>(dest.size)
-    repeat(dest.size) {
-        uninit.add(MaybeUninit.uninit(PrimitiveLayouts.U8))
-    }
-    return when (val res = getrandomUninitRust(uninit)) {
-        is RustResult.Ok -> {
-            val initialized = res.okValue()
-            for (idx in dest.indices) {
-                dest[idx] = initialized[idx].toByte()
+    return Util.withUninitSlice(dest, initializeFromBuffer = false) { uninit ->
+        when (val res = getrandomUninitRust(uninit)) {
+            is RustResult.Ok -> {
+                val initialized = res.okValue()
+                for (idx in dest.indices) {
+                    dest[idx] = initialized[idx].toByte()
+                }
+                GetrandomResult.Ok
             }
-            GetrandomResult.Ok
+            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
-        is RustResult.Err -> GetrandomResult.Failure(res.errValue())
     }
 }
 

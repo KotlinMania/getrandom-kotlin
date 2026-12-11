@@ -7,6 +7,7 @@ import io.github.kotlinmania.rustlang.core.intrinsics.kmWriteBytes
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.maybeuninit.MaybeUninit
 import io.github.kotlinmania.rustlang.core.ptr.ConstPtr
+import io.github.kotlinmania.rustlang.core.ptr.MutPtr
 import io.github.kotlinmania.rustlang.core.ptr.constptr.read
 
 /**
@@ -16,14 +17,14 @@ public object Util {
     /**
      * Fills the provided [buffer] with zero bytes.
      */
-    public fun uninitSliceFillZero(buffer: ByteArray): ByteArray {
-        val uninit = sliceAsUninitMutRust(buffer)
-        val initialized = uninitSliceFillZeroRust(uninit)
-        for (idx in buffer.indices) {
-            buffer[idx] = initialized[idx].toByte()
+    public fun uninitSliceFillZero(buffer: ByteArray): ByteArray =
+        withUninitSlice(buffer, initializeFromBuffer = true) { uninit ->
+            val initialized = uninitSliceFillZeroRust(uninit)
+            for (idx in buffer.indices) {
+                buffer[idx] = initialized[idx].toByte()
+            }
+            buffer
         }
-        return buffer
-    }
 
     /**
      * Slices the byte array as an initialized buffer.
@@ -58,7 +59,7 @@ public object Util {
             kmWriteBytes(nativeAddr, 0u, byteLen)
             for (idx in slice.indices) {
                 val zeroByte = ConstPtr(nativeAddr + idx.toLong()).read(PrimitiveLayouts.U8)
-                slice[idx] = MaybeUninit.new(zeroByte, PrimitiveLayouts.U8)
+                slice[idx].write(zeroByte)
             }
         } finally {
             kmDealloc(nativeAddr, byteLen, 1L)
@@ -72,6 +73,31 @@ public object Util {
             result.add(MaybeUninit.new(item))
         }
         return result
+    }
+
+    internal inline fun <R> withUninitSlice(
+        slice: ByteArray,
+        initializeFromBuffer: Boolean = false,
+        block: (MutableList<MaybeUninit<UByte>>) -> R,
+    ): R {
+        if (slice.isEmpty()) {
+            return block(ArrayList(0))
+        }
+        val byteLen = slice.size.toLong()
+        val slab = kmAlloc(byteLen, 1L)
+        try {
+            val views = ArrayList<MaybeUninit<UByte>>(slice.size)
+            for (idx in slice.indices) {
+                val cell = MaybeUninit(MutPtr(slab + idx.toLong()), PrimitiveLayouts.U8)
+                if (initializeFromBuffer) {
+                    cell.write(slice[idx].toUByte())
+                }
+                views.add(cell)
+            }
+            return block(views)
+        } finally {
+            kmDealloc(slab, byteLen, 1L)
+        }
     }
 
     internal fun sliceAsUninitMutRust(slice: ByteArray): MutableList<MaybeUninit<UByte>> {

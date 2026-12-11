@@ -1,7 +1,6 @@
 // port-lint: source custom.rs
 package io.github.kotlinmania.getrandom
 
-import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.maybeuninit.MaybeUninit
 import io.github.kotlinmania.rustlang.core.num.nichetypes.NonZeroU32Inner
 import io.github.kotlinmania.rustlang.core.num.nonzero.NonZero
@@ -30,16 +29,16 @@ public object Custom {
     /**
      * Executes the registered custom random generator after zero-initializing [dest].
      */
-    public fun getrandomInner(dest: ByteArray): GetrandomResult {
-        val uninit = Util.sliceAsUninitMutRust(dest)
-        return when (val res = getrandomInnerRust(uninit)) {
-            is RustResult.Ok -> {
-                Util.writeInitializedBytes(uninit, dest)
-                GetrandomResult.Ok
+    public fun getrandomInner(dest: ByteArray): GetrandomResult =
+        Util.withUninitSlice(dest, initializeFromBuffer = true) { uninit ->
+            when (val res = getrandomInnerRust(uninit)) {
+                is RustResult.Ok -> {
+                    Util.writeInitializedBytes(uninit, dest)
+                    GetrandomResult.Ok
+                }
+                is RustResult.Err -> GetrandomResult.Failure(res.errValue())
             }
-            is RustResult.Err -> GetrandomResult.Failure(res.errValue())
         }
-    }
 
     internal fun getrandomInnerRust(
         dest: MutableList<MaybeUninit<UByte>>,
@@ -53,7 +52,7 @@ public object Custom {
                     when (val outcome = handler(buffer)) {
                         GetrandomResult.Ok -> {
                             for (idx in buffer.indices) {
-                                dest[idx] = MaybeUninit.new(buffer[idx].toUByte(), PrimitiveLayouts.U8)
+                                dest[idx].write(buffer[idx].toUByte())
                             }
                             0u
                         }
