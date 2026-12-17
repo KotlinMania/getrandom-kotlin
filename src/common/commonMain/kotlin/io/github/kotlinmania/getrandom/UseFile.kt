@@ -1,6 +1,7 @@
 // port-lint: source use_file.rs
 package io.github.kotlinmania.getrandom
 
+import io.github.kotlinmania.rustlang.core.Usize
 import io.github.kotlinmania.rustlang.core.intrinsics.kmAlloc
 import io.github.kotlinmania.rustlang.core.intrinsics.kmDealloc
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
@@ -13,6 +14,7 @@ import io.github.kotlinmania.rustlang.core.sync.atomic.Ordering.Relaxed
 import io.github.kotlinmania.rustlang.core.sync.atomic.load
 import io.github.kotlinmania.rustlang.core.sync.atomic.new
 import io.github.kotlinmania.rustlang.core.sync.atomic.store
+import io.github.kotlinmania.rustlang.core.toUsize
 import io.github.kotlinmania.rustlang.core.result.Result as RustResult
 
 /**
@@ -23,7 +25,7 @@ public object UseFile {
 
     private const val NUL_FILE_PATH: String = "/dev/urandom\u0000"
     private const val RANDOM_POLL_PATH: String = "/dev/random\u0000"
-    private const val FD_UNINIT: Int = Int.MAX_VALUE
+    private val FD_UNINIT: Usize = Usize.MAX
 
     private val cachedFd: AtomicUsize = AtomicUsize.new(FD_UNINIT)
     private val initMutex: Mutex = Mutex.new()
@@ -81,7 +83,7 @@ public object UseFile {
     private fun getFd(): Int? =
         when (val current = cachedFd.load(Relaxed)) {
             FD_UNINIT -> null
-            else -> current
+            else -> current.toInt()
         }
 
     internal fun getRngFd(): RustResult<Int, GetrandomError> {
@@ -111,8 +113,8 @@ public object UseFile {
                     is RustResult.Ok -> openRes.okValue()
                     is RustResult.Err -> return RustResult.Err(openRes.errValue())
                 }
-            check(openedFd in 0 until FD_UNINIT)
-            cachedFd.store(openedFd, Relaxed)
+            check(openedFd >= 0 && openedFd.toUsize() < FD_UNINIT)
+            cachedFd.store(openedFd.toUsize(), Relaxed)
             return RustResult.Ok(openedFd)
         } finally {
             guard.drop()

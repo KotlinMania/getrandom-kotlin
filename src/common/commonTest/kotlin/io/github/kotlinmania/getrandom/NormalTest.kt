@@ -1,6 +1,7 @@
 // port-lint: tests tests/normal.rs
 package io.github.kotlinmania.getrandom
 
+import io.github.kotlinmania.rustlang.core.toUsize
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -8,6 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import io.github.kotlinmania.rustlang.core.result.Result as RustResult
 
 internal fun numDiffBits(
     s1: ByteArray,
@@ -132,17 +134,17 @@ class NormalTest {
         var usizeInitCalls = 0
         val lazyUsize = LazyUsize.new()
         assertEquals(
-            42,
+            42u.toUsize(),
             lazyUsize.unsyncInit {
                 usizeInitCalls += 1
-                42
+                42u.toUsize()
             },
         )
         assertEquals(
-            42,
+            42u.toUsize(),
             lazyUsize.unsyncInit {
                 usizeInitCalls += 1
-                99
+                99u.toUsize()
             },
         )
         assertEquals(1, usizeInitCalls)
@@ -154,5 +156,24 @@ class NormalTest {
         val failure: GetrandomResult = GetrandomResult.Failure(GetrandomError.UNSUPPORTED)
         assertNotNull(failure.errorMessage)
         assertTrue(failure.errorMessage!!.contains("not supported"))
+    }
+
+    @Test
+    fun testRustSliceApi() {
+        val emptyList = mutableListOf<UByte>()
+        assertTrue(getrandom(emptyList) is RustResult.Ok)
+
+        val bytes = MutableList(64) { 0u.toUByte() }
+        val res = getrandom(bytes)
+        assertTrue(res is RustResult.Ok, "expected Ok for MutableList<UByte>; got $res")
+        assertTrue(bytes.any { it != 0u.toUByte() }, "expected non-zero entropy bytes")
+
+        Util.withUninitSlice(ByteArray(32), initializeFromBuffer = false) { uninit ->
+            val uninitRes = getrandomUninit(uninit)
+            assertTrue(uninitRes is RustResult.Ok, "expected Ok for MutableList<MaybeUninit<UByte>>; got $uninitRes")
+            val initialized = uninitRes.okValue()
+            assertEquals(32, initialized.size)
+            assertTrue(initialized.any { it != 0u.toUByte() })
+        }
     }
 }

@@ -140,21 +140,21 @@ public data class GetrandomError(
     }
 }
 
-internal class Error(
-    internal val value: NonZeroU32,
+public open class Error(
+    public val value: NonZeroU32,
 ) {
-    fun rawOsError(): Int? =
+    public fun rawOsError(): Int? =
         if (value.get() < INTERNAL_START) {
             value.get().toInt()
         } else {
             null
         }
 
-    fun code(): NonZeroU32 = value
+    public fun code(): NonZeroU32 = value
 
-    fun toGetrandomError(): GetrandomError = GetrandomError(value.get())
+    internal fun toGetrandomError(): GetrandomError = GetrandomError(value.get())
 
-    fun fmt(f: StringBuilder) {
+    public fun fmt(f: StringBuilder) {
         val dbg = DebugStruct(f, "Error")
         val errno = rawOsError()
         if (errno != null) {
@@ -176,7 +176,7 @@ internal class Error(
         dbg.finish()
     }
 
-    fun fmtDisplay(f: StringBuilder) {
+    public fun fmtDisplay(f: StringBuilder) {
         val errno = rawOsError()
         if (errno != null) {
             val buf = MutableList(128) { 0u.toUByte() }
@@ -203,25 +203,25 @@ internal class Error(
 
     override fun toString(): String = buildString { fmtDisplay(this) }
 
-    companion object {
-        const val INTERNAL_START: UInt = 0x80000000u
-        const val CUSTOM_START: UInt = 0xC0000000u
+    public companion object {
+        public const val INTERNAL_START: UInt = 0x80000000u
+        public const val CUSTOM_START: UInt = 0xC0000000u
 
-        val UNSUPPORTED: Error = internalError(0u)
-        val ERRNO_NOT_POSITIVE: Error = internalError(1u)
-        val UNEXPECTED: Error = internalError(2u)
-        val IOS_SEC_RANDOM: Error = internalError(3u)
-        val WINDOWS_RTL_GEN_RANDOM: Error = internalError(4u)
-        val FAILED_RDRAND: Error = internalError(5u)
-        val NO_RDRAND: Error = internalError(6u)
-        val WEB_CRYPTO: Error = internalError(7u)
-        val WEB_GET_RANDOM_VALUES: Error = internalError(8u)
-        val VXWORKS_RAND_SECURE: Error = internalError(11u)
-        val NODE_CRYPTO: Error = internalError(12u)
-        val NODE_RANDOM_FILL_SYNC: Error = internalError(13u)
-        val NODE_ES_MODULE: Error = internalError(14u)
+        public val UNSUPPORTED: Error = internalError(0u)
+        public val ERRNO_NOT_POSITIVE: Error = internalError(1u)
+        public val UNEXPECTED: Error = internalError(2u)
+        public val IOS_SEC_RANDOM: Error = internalError(3u)
+        public val WINDOWS_RTL_GEN_RANDOM: Error = internalError(4u)
+        public val FAILED_RDRAND: Error = internalError(5u)
+        public val NO_RDRAND: Error = internalError(6u)
+        public val WEB_CRYPTO: Error = internalError(7u)
+        public val WEB_GET_RANDOM_VALUES: Error = internalError(8u)
+        public val VXWORKS_RAND_SECURE: Error = internalError(11u)
+        public val NODE_CRYPTO: Error = internalError(12u)
+        public val NODE_RANDOM_FILL_SYNC: Error = internalError(13u)
+        public val NODE_ES_MODULE: Error = internalError(14u)
 
-        fun from(code: NonZero<UInt, NonZeroU32Inner>): Error = Error(NonZeroU32(code.get()))
+        public fun from(code: NonZero<UInt, NonZeroU32Inner>): Error = Error(NonZeroU32(code.get()))
     }
 }
 
