@@ -47,6 +47,31 @@ public fun getrandomUninit(dest: ByteArray): GetrandomResult {
     }
 }
 
+public fun getrandom(dest: MutableList<UByte>): RustResult<Unit, Error> =
+    Util.withUninitUByteList(dest, initializeFromBuffer = true) { uninit ->
+        when (val res = getrandomUninitRust(uninit)) {
+            is RustResult.Ok -> {
+                val initialized = res.okValue()
+                for (idx in dest.indices) {
+                    dest[idx] = initialized[idx]
+                }
+                RustResult.Ok(Unit)
+            }
+            is RustResult.Err -> RustResult.Err(res.errValue().toRustError())
+        }
+    }
+
+/**
+ * Rust-compatible uninitialized-slice API returning [RustResult] with [Error].
+ */
+public fun getrandomUninit(
+    dest: MutableList<MaybeUninit<UByte>>,
+): RustResult<MutableList<UByte>, Error> =
+    when (val res = getrandomUninitRust(dest)) {
+        is RustResult.Ok -> RustResult.Ok(res.okValue())
+        is RustResult.Err -> RustResult.Err(res.errValue().toRustError())
+    }
+
 internal fun getrandomUninitRust(
     dest: MutableList<MaybeUninit<UByte>>,
 ): RustResult<MutableList<UByte>, GetrandomError> {

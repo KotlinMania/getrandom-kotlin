@@ -100,6 +100,31 @@ public object Util {
         }
     }
 
+    internal inline fun <R> withUninitUByteList(
+        slice: MutableList<UByte>,
+        initializeFromBuffer: Boolean = false,
+        block: (MutableList<MaybeUninit<UByte>>) -> R,
+    ): R {
+        if (slice.isEmpty()) {
+            return block(ArrayList(0))
+        }
+        val byteLen = slice.size.toLong()
+        val slab = kmAlloc(byteLen, 1L)
+        try {
+            val views = ArrayList<MaybeUninit<UByte>>(slice.size)
+            for (idx in slice.indices) {
+                val cell = MaybeUninit(MutPtr(slab + idx.toLong()), PrimitiveLayouts.U8)
+                if (initializeFromBuffer) {
+                    cell.write(slice[idx])
+                }
+                views.add(cell)
+            }
+            return block(views)
+        } finally {
+            kmDealloc(slab, byteLen, 1L)
+        }
+    }
+
     internal fun sliceAsUninitMutRust(slice: ByteArray): MutableList<MaybeUninit<UByte>> {
         val result = ArrayList<MaybeUninit<UByte>>(slice.size)
         for (byteVal in slice) {
